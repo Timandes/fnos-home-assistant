@@ -10,6 +10,9 @@
 ### 新增
 - 新增本地品牌图标和 Logo（含双倍分辨率版本），供 Home Assistant 2026.3 及更新版本使用（[#6](https://github.com/Timandes/fnos-home-assistant/pull/6)，感谢 [@frenck](https://github.com/frenck)）
 
+### 修复
+- 修复网络数据或接口列表缺失时传感器初始化失败、轮询反复报错的问题；已有网络传感器在缺数据时返回未知，数据恢复后继续更新（[#7](https://github.com/Timandes/fnos-home-assistant/issues/7)）
+
 ## [0.4.1] - 2026-07-15
 
 ### 新增
