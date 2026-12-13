@@ -357,12 +357,13 @@ async def async_setup_entry(
         )
 
     # Handle all network ifs
-    if system_coord.data.get("net").get("ifs"):
+    network_ifs = (system_coord.data.get("net") or {}).get("ifs") or []
+    if network_ifs:
         entities.extend(
             [
                 FnosNetworkIfsSensorEntity(system_coord, description, ifs)
                 for ifs in entry.data.get(
-                    CONF_NETWORK_IFS, system_coord.data.get("net").get("ifs")
+                    CONF_NETWORK_IFS, network_ifs
                 )
                 for description in NETWORK_IFS_SENSORS
             ]
@@ -586,7 +587,8 @@ class FnosNetworkIfsSensorEntity(
     def native_value(self) -> StateType:
         """Return the state of the sensor."""
         data = {}
-        for item in self.coordinator.data.get("net").get("ifs"):
+        network_ifs = (self.coordinator.data.get("net") or {}).get("ifs")
+        for item in network_ifs or []:
             if item.get("name") == self.ifs_name:
                 data = item
                 break
