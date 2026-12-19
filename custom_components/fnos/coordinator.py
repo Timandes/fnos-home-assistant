@@ -22,6 +22,14 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
+POWEROFF_REQUEST = "power.poweroff"
+REBOOT_REQUEST = "power.reboot"
+POWER_REQUEST_TIMEOUT = 10.0
+
+
+class FnosPowerError(Exception):
+    """Raised when fnOS rejects a power request."""
+
 
 class FnosSystemCoordinator(DataUpdateCoordinator):
     """Coordinator for system-level data (CPU, memory, network, uptime)."""
@@ -90,6 +98,56 @@ class FnosSystemCoordinator(DataUpdateCoordinator):
         """Shutdown the coordinator."""
         if self.api:
             await self.api.close()
+
+    async def async_poweroff(self) -> None:
+        """Ask fnOS to power off the NAS."""
+        await self._async_power_request(POWEROFF_REQUEST)
+
+    async def async_reboot(self) -> None:
+        """Ask fnOS to restart the NAS."""
+        await self._async_power_request(REBOOT_REQUEST)
+
+    async def _async_power_request(self, req: str) -> None:
+        """Send a power request, retrying once after a reconnect."""
+        try:
+            try:
+                response = await self.api.request_payload_with_response(
+                    req, {}, POWER_REQUEST_TIMEOUT
+                )
+            except NotConnectedError:
+                await self.api.reconnect()
+                response = await self.api.request_payload_with_response(
+                    req, {}, POWER_REQUEST_TIMEOUT
+                )
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            # fnOS may drop the WebSocket while it starts shutting down, so a
+            # missing response does not necessarily mean the request failed.
+            _LOGGER.warning(
+                "[%s] %s sent but no response was received: %s",
+                self.config_entry.title,
+                req,
+                exc,
+            )
+            return
+
+        if isinstance(response, dict) and (
+            response.get("result") == "fail" or response.get("errno")
+        ):
+            raise FnosPowerError(
+                response.get("errmsg") or response.get("msg") or "unknown error"
+            )
+
+        _LOGGER.debug(
+            "[%s] %s response: %s",
+            self.config_entry.title,
+            req,
+            response,
+        )
+        _LOGGER.info(
+            "[%s] %s accepted by fnOS",
+            self.config_entry.title,
+            req,
+        )
 
     async def _async_update_data(self):
         """Fetch system-level data from fnOS API."""
