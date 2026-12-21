@@ -70,6 +70,14 @@
         "name": "安全状态"
       }
     },
+    "button": {
+      "reboot": {
+        "name": "重启"
+      },
+      "shutdown": {
+        "name": "关机"
+      }
+    },
     "sensor": {
       "cpu_15min_load": {
         "name": "CPU 负载均值 (15分钟)"

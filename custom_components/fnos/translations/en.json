@@ -70,6 +70,14 @@
         "name": "Security status"
       }
     },
+    "button": {
+      "reboot": {
+        "name": "Restart"
+      },
+      "shutdown": {
+        "name": "Shut down"
+      }
+    },
     "sensor": {
       "memory_usage": {
         "name": "Memory Usage"

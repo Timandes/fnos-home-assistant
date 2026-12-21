@@ -4,6 +4,7 @@ import logging
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 
 from fnos import (
     SystemInfo,
@@ -21,6 +22,23 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+POWEROFF_REQUEST = "power.poweroff"
+REBOOT_REQUEST = "power.reboot"
+POWER_REQUEST_TIMEOUT = 10.0
+
+POWER_ACTION_LABELS = {
+    POWEROFF_REQUEST: "shutdown",
+    REBOOT_REQUEST: "reboot",
+}
+
+
+class FnosPowerError(HomeAssistantError):
+    """Raised when a power request was not sent or was rejected."""
+
+
+class FnosPowerResultUncertain(HomeAssistantError):
+    """Raised when a power request may have run but cannot be confirmed."""
 
 
 class FnosSystemCoordinator(DataUpdateCoordinator):
@@ -90,6 +108,111 @@ class FnosSystemCoordinator(DataUpdateCoordinator):
         """Shutdown the coordinator."""
         if self.api:
             await self.api.close()
+
+    async def async_poweroff(self) -> None:
+        """Ask fnOS to power off the NAS."""
+        await self._async_power_request(POWEROFF_REQUEST)
+
+    async def async_reboot(self) -> None:
+        """Ask fnOS to restart the NAS."""
+        await self._async_power_request(REBOOT_REQUEST)
+
+    async def _async_power_request(self, req: str) -> None:
+        """Send a power request and report what is actually known about it.
+
+        A power request is never retried once it may have reached fnOS: the
+        connection may drop while fnOS is already shutting down, so a missing
+        response must be reported as an unknown outcome instead of a success
+        or a silent failure.
+        """
+        action = POWER_ACTION_LABELS.get(req, req)
+        await self._async_ensure_connection(action)
+
+        try:
+            response = await self.api.request_payload_with_response(
+                req, {}, POWER_REQUEST_TIMEOUT
+            )
+        except NotConnectedError:
+            # The request never left Home Assistant, so one retry is safe.
+            await self._async_ensure_connection(action)
+            response = await self._async_send_power_request(req, action)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            # pyfnos raises a plain Exception both when sending fails and when
+            # the response times out, so the outcome cannot be told apart here.
+            raise self._result_uncertain_error(action, exc) from exc
+
+        self._validate_power_response(req, action, response)
+
+    async def _async_send_power_request(self, req: str, action: str):
+        """Send the request once, after the connection was re-established."""
+        try:
+            return await self.api.request_payload_with_response(
+                req, {}, POWER_REQUEST_TIMEOUT
+            )
+        except NotConnectedError as exc:
+            raise FnosPowerError(
+                f"fnOS is not connected; the {action} request was not sent"
+            ) from exc
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            raise self._result_uncertain_error(action, exc) from exc
+
+    async def _async_ensure_connection(self, action: str) -> None:
+        """Make sure the WebSocket connection is usable, or fail loudly."""
+        if getattr(self.api, "connected", False):
+            return
+
+        try:
+            await self.api.reconnect()
+        except ConfigEntryAuthFailed:
+            # Let Home Assistant start the reauthentication flow.
+            raise
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            raise FnosPowerError(
+                f"Cannot connect to fnOS; the {action} request was not sent"
+            ) from exc
+
+        if not getattr(self.api, "connected", False):
+            raise FnosPowerError(
+                f"Cannot connect to fnOS; the {action} request was not sent"
+            )
+
+    def _result_uncertain_error(
+        self, action: str, exc: Exception
+    ) -> FnosPowerResultUncertain:
+        """Build the error used when the request outcome is unknown."""
+        return FnosPowerResultUncertain(
+            f"fnOS did not confirm the {action} request ({exc}). It may or may "
+            "not have been executed; check the NAS before trying again"
+        )
+
+    def _validate_power_response(self, req: str, action: str, response) -> None:
+        """Accept only an explicit success response from fnOS."""
+        if not isinstance(response, dict):
+            raise FnosPowerResultUncertain(
+                "fnOS returned an unexpected reply to the "
+                f"{action} request; the outcome is unknown"
+            )
+
+        errno = response.get("errno")
+        result = response.get("result")
+
+        if errno or result == "fail":
+            detail = response.get("errmsg") or response.get("msg") or errno
+            raise FnosPowerError(
+                f"fnOS rejected the {action} request: {detail}"
+            )
+
+        if result != "succ":
+            raise FnosPowerResultUncertain(
+                "fnOS returned an unexpected reply to the "
+                f"{action} request; the outcome is unknown"
+            )
+
+        _LOGGER.debug(
+            "[%s] %s accepted by fnOS",
+            self.config_entry.title,
+            req,
+        )
 
     async def _async_update_data(self):
         """Fetch system-level data from fnOS API."""
