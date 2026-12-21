@@ -10,15 +10,15 @@
 ## [0.5.0] - 2026-12-21
 
 ### 新增
-- 新增“关机”和“重启”按钮，可在 Home Assistant 中直接关闭或重启飞牛 fnOS 主机；按钮归属设备的“配置”分区，重启按钮使用 `restart` 设备类别
+- 新增“关机”和“重启”按钮，可在 Home Assistant 中直接关闭或重启飞牛 fnOS 主机；按钮归属设备的“配置”分区，重启按钮使用 `restart` 设备类别（[#9](https://github.com/Timandes/fnos-home-assistant/pull/9)，感谢 [@hunl1986](https://github.com/hunl1986)）
 
 ### 修复
-- 电源请求结果不再一律视为成功：fnOS 明确拒绝时提示失败原因；请求可能已发出但未收到响应时提示“无法确认结果”，既不再推断成功，也不会自动重发，避免重复触发关机或重启
-- 区分“请求未发出”和“结果未知”：重连失败、重连后仍未连接、发送失败都会向 Home Assistant 报错，不再被静默吞掉；重连时的认证失败原样向上传播
-- 电源接口只接受 `result: succ` 作为成功响应，空响应、列表或未知 `result` 均按结果未知处理
+- 电源请求结果不再一律视为成功：fnOS 明确拒绝时提示失败原因；请求可能已发出但未收到响应时提示“无法确认结果”，既不再推断成功，也不会自动重发，避免重复触发关机或重启（[#9](https://github.com/Timandes/fnos-home-assistant/pull/9)，感谢 [@hunl1986](https://github.com/hunl1986)）
+- 区分“请求未发出”和“结果未知”：重连失败、重连后仍未连接、发送失败都会向 Home Assistant 报错，不再被静默吞掉；重连时的认证失败原样向上传播（[#9](https://github.com/Timandes/fnos-home-assistant/pull/9)，感谢 [@hunl1986](https://github.com/hunl1986)）
+- 电源接口只接受 `result: succ` 作为成功响应，空响应、列表或未知 `result` 均按结果未知处理（[#9](https://github.com/Timandes/fnos-home-assistant/pull/9)，感谢 [@hunl1986](https://github.com/hunl1986)）
 
 ### 测试
-- 新增电源请求与按钮的单元测试，覆盖请求被接受、`result: fail`/`errno` 拒绝、断线重连、重连失败、重连认证失败、重试仍未连接、发送失败、响应超时、异常响应，以及按钮向 Home Assistant 传播错误
+- 新增电源请求与按钮的单元测试，覆盖请求被接受、`result: fail`/`errno` 拒绝、断线重连、重连失败、重连认证失败、重试仍未连接、发送失败、响应超时、异常响应，以及按钮向 Home Assistant 传播错误（[#9](https://github.com/Timandes/fnos-home-assistant/pull/9)，感谢 [@hunl1986](https://github.com/hunl1986)）
 
 ## [0.4.2] - 2026-12-13
 
